@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Systemctl Service Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 15px 20px;
+            color: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        
+        .search-box {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .search-box input {
+            flex: 1;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            background: rgba(255,255,255,0.95);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .search-box input:focus {
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        .refresh-btn {
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        
+        .refresh-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+        
+        .main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .services-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+        }
+        
+        .tabs {
+            display: flex;
+            background: #fafafa;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .tab {
+            padding: 12px 20px;
+            cursor: pointer;
+            font-size: 14px;
+            color: #666;
+            border-bottom: 2px solid transparent;
+            transition: all 0.3s;
+            position: relative;
+        }
+        
+        .tab:hover {
+            color: #333;
+            background: #f0f0f0;
+        }
+        
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            background: white;
+        }
+        
+        .tab .count {
+            background: #e0e0e0;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 12px;
+            margin-left: 8px;
+            color: #666;
+        }
+        
+        .tab.active .count {
+            background: #667eea;
+            color: white;
+        }
+        
+        .services-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        .service-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .service-item:hover {
+            background: #f8f9ff;
+        }
+        
+        .service-item.selected {
+            background: #edf2ff;
+            border-left: 3px solid #667eea;
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        
+        .status-dot.running {
+            background: #4caf50;
+            box-shadow: 0 0 6px rgba(76, 175, 80, 0.5);
+        }
+        
+        .status-dot.stopped {
+            background: #f44336;
+            box-shadow: 0 0 6px rgba(244, 67, 54, 0.5);
+        }
+        
+        .status-dot.failed {
+            background: #ff9800;
+            box-shadow: 0 0 6px rgba(255, 152, 0, 0.5);
+        }
+        
+        .status-dot.unknown {
+            background: #9e9e9e;
+        }
+        
+        .service-info {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .service-name {
+            font-weight: 600;
+            font-size: 14px;
+            color: #333;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .service-desc {
+            font-size: 12px;
+            color: #666;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+        
+        .service-status {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+            flex-shrink: 0;
+        }
+        
+        .service-status.running {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+        
+        .service-status.stopped {
+            background: #ffebee;
+            color: #c62828;
+        }
+        
+        .service-status.failed {
+            background: #fff3e0;
+            color: #ef6c00;
+        }
+        
+        .details-panel {
+            width: 500px;
+            display: flex;
+            flex-direction: column;
+            background: #fafafa;
+        }
+        
+        .details-header {
+            padding: 15px 20px;
+            background: white;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .details-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        
+        .details-header .description {
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .details-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px 20px;
+        }
+        
+        .detail-section {
+            margin-bottom: 20px;
+        }
+        
+        .detail-section h3 {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        
+        .detail-item {
+            display: flex;
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .detail-item:last-child {
+            border-bottom: none;
+        }
+        
+        .detail-label {
+            width: 100px;
+            font-size: 13px;
+            color: #666;
+            flex-shrink: 0;
+        }
+        
+        .detail-value {
+            flex: 1;
+            font-size: 13px;
+            color: #333;
+            word-break: break-all;
+        }
+        
+        .logs-container {
+            background: #1e1e1e;
+            border-radius: 6px;
+            padding: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .logs-container pre {
+            margin: 0;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 11px;
+            color: #d4d4d4;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.5;
+        }
+        
+        .logs-container .log-info {
+            color: #4fc3f7;
+        }
+        
+        .logs-container .log-warn {
+            color: #ffb74d;
+        }
+        
+        .logs-container .log-error {
+            color: #ef5350;
+        }
+        
+        .details-footer {
+            padding: 15px 20px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        .control-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .control-btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            flex: 1;
+            min-width: 80px;
+        }
+        
+        .control-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .control-btn.start {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .control-btn.start:hover:not(:disabled) {
+            background: #43a047;
+        }
+        
+        .control-btn.stop {
+            background: #f44336;
+            color: white;
+        }
+        
+        .control-btn.stop:hover:not(:disabled) {
+            background: #e53935;
+        }
+        
+        .control-btn.restart {
+            background: #ff9800;
+            color: white;
+        }
+        
+        .control-btn.restart:hover:not(:disabled) {
+            background: #f57c00;
+        }
+        
+        .control-btn.disable {
+            background: #9e9e9e;
+            color: white;
+        }
+        
+        .control-btn.disable:hover:not(:disabled) {
+            background: #757575;
+        }
+        
+        .control-btn.logs {
+            background: #2196f3;
+            color: white;
+        }
+        
+        .control-btn.logs:hover:not(:disabled) {
+            background: #1e88e5;
+        }
+        
+        .no-selection {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #999;
+        }
+        
+        .no-selection .icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+        
+        .no-selection p {
+            font-size: 14px;
+        }
+        
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #666;
+        }
+        
+        .loading-spinner {
+            width: 30px;
+            height: 30px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 24px;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+        
+        .toast.success {
+            background: #4caf50;
+        }
+        
+        .toast.error {
+            background: #f44336;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        
+        .modal {
+            background: white;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 1000px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .modal-header {
+            padding: 15px 20px;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .modal-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .modal-close {
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: #666;
+        }
+        
+        .modal-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            background: #1e1e1e;
+        }
+        
+        .modal-body pre {
+            margin: 0;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 12px;
+            color: #d4d4d4;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.5;
+        }
+        
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #999;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="header">
+            <h1>Systemctl Service Manager</h1>
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="搜索服务名称或描述...">
+                <button class="refresh-btn" onclick="refreshServices()">刷新</button>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="services-panel">
+                <div class="tabs">
+                    <div class="tab active" data-tab="all" onclick="switchTab('all')">
+                        全部 <span class="count" id="count-all">0</span>
+                    </div>
+                    <div class="tab" data-tab="running" onclick="switchTab('running')">
+                        运行中 <span class="count" id="count-running">0</span>
+                    </div>
+                    <div class="tab" data-tab="stopped" onclick="switchTab('stopped')">
+                        已停止 <span class="count" id="count-stopped">0</span>
+                    </div>
+                    <div class="tab" data-tab="failed" onclick="switchTab('failed')">
+                        失败 <span class="count" id="count-failed">0</span>
+                    </div>
+                </div>
+                
+                <div class="services-list" id="servicesList">
+                    <div class="loading">
+                        <div class="loading-spinner"></div>
+                        <span>加载中...</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="details-panel" id="detailsPanel">
+                <div class="no-selection">
+                    <div class="icon">📋</div>
+                    <p>请选择一个服务查看详情</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allServices = [];
+        let selectedService = null;
+        let currentTab = 'all';
+        let searchQuery = '';
+
+        async function fetchServices() {
+            try {
+                const response = await fetch('/api/services');
+                const data = await response.json();
+                if (data.success) {
+                    allServices = data.services;
+                    updateServiceCounts();
+                    renderServices();
+                } else {
+                    showToast('获取服务列表失败: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showToast('网络错误: ' + error.message, 'error');
+            }
+        }
+
+        async function fetchServiceDetails(serviceName) {
+            try {
+                const response = await fetch(`/api/services/${encodeURIComponent(serviceName)}`);
+                const data = await response.json();
+                if (data.success) {
+                    renderServiceDetails(data.details, serviceName);
+                } else {
+                    showToast('获取服务详情失败: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showToast('网络错误: ' + error.message, 'error');
+            }
+        }
+
+        function updateServiceCounts() {
+            const counts = {
+                all: allServices.length,
+                running: allServices.filter(s => s.active === 'active' && s.sub === 'running').length,
+                stopped: allServices.filter(s => s.active === 'inactive' || s.sub === 'dead').length,
+                failed: allServices.filter(s => s.active === 'failed').length
+            };
+            
+            document.getElementById('count-all').textContent = counts.all;
+            document.getElementById('count-running').textContent = counts.running;
+            document.getElementById('count-stopped').textContent = counts.stopped;
+            document.getElementById('count-failed').textContent = counts.failed;
+        }
+
+        function filterServices() {
+            let filtered = [...allServices];
+            
+            if (currentTab === 'running') {
+                filtered = filtered.filter(s => s.active === 'active' && s.sub === 'running');
+            } else if (currentTab === 'stopped') {
+                filtered = filtered.filter(s => s.active === 'inactive' || s.sub === 'dead');
+            } else if (currentTab === 'failed') {
+                filtered = filtered.filter(s => s.active === 'failed');
+            }
+            
+            if (searchQuery) {
+                const query = searchQuery.toLowerCase();
+                filtered = filtered.filter(s => 
+                    s.name.toLowerCase().includes(query) || 
+                    s.description.toLowerCase().includes(query)
+                );
+            }
+            
+            return filtered;
+        }
+
+        function renderServices() {
+            const container = document.getElementById('servicesList');
+            const services = filterServices();
+            
+            if (services.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p>没有找到匹配的服务</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            services.sort((a, b) => {
+                const statusOrder = { active: 0, failed: 1, inactive: 2 };
+                const orderA = statusOrder[a.active] || 3;
+                const orderB = statusOrder[b.active] || 3;
+                if (orderA !== orderB) return orderA - orderB;
+                return a.name.localeCompare(b.name);
+            });
+            
+            container.innerHTML = services.map(service => {
+                let statusClass = 'unknown';
+                let statusText = service.sub || service.active;
+                
+                if (service.active === 'active' && service.sub === 'running') {
+                    statusClass = 'running';
+                    statusText = '运行中';
+                } else if (service.active === 'failed') {
+                    statusClass = 'failed';
+                    statusText = '失败';
+                } else if (service.active === 'inactive' || service.sub === 'dead') {
+                    statusClass = 'stopped';
+                    statusText = '已停止';
+                }
+                
+                const isSelected = selectedService === service.name;
+                
+                return `
+                    <div class="service-item ${isSelected ? 'selected' : ''}" 
+                         onclick="selectService('${service.name}')">
+                        <div class="status-dot ${statusClass}"></div>
+                        <div class="service-info">
+                            <div class="service-name">${escapeHtml(service.name)}</div>
+                            <div class="service-desc">${escapeHtml(service.description || '-')}</div>
+                        </div>
+                        <span class="service-status ${statusClass}">${statusText}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderServiceDetails(details, serviceName) {
+            const panel = document.getElementById('detailsPanel');
+            const service = allServices.find(s => s.name === serviceName);
+            
+            const isRunning = details['SubState'] === 'running';
+            const isEnabled = details['UnitFileState'] === 'enabled';
+            
+            panel.innerHTML = `
+                <div class="details-header">
+                    <h2>${escapeHtml(serviceName)}</h2>
+                    <div class="description">${escapeHtml(service?.description || details['Description'] || '-')}</div>
+                </div>
+                
+                <div class="details-content">
+                    <div class="detail-section">
+                        <h3>基本信息</h3>
+                        <div class="detail-item">
+                            <span class="detail-label">加载状态</span>
+                            <span class="detail-value">${escapeHtml(details['LoadState'] || '-')}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">活动状态</span>
+                            <span class="detail-value">${escapeHtml(details['ActiveState'] || '-')}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">子状态</span>
+                            <span class="detail-value">${escapeHtml(details['SubState'] || '-')}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">启动状态</span>
+                            <span class="detail-value">${escapeHtml(details['UnitFileState'] || '-')}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">PID</span>
+                            <span class="detail-value">${escapeHtml(details['MainPID'] || '-')}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">路径</span>
+                            <span class="detail-value">${escapeHtml(details['FragmentPath'] || '-')}</span>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>状态输出</h3>
+                        <div class="logs-container">
+                            <pre>${escapeHtml(details['status_text'] || '无状态信息')}</pre>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>最近日志 (20行)</h3>
+                        <div class="logs-container">
+                            <pre>${escapeHtml(details['logs'] || '无日志信息')}</pre>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="details-footer">
+                    <div class="control-buttons">
+                        <button class="control-btn start" onclick="controlService('start')" ${isRunning ? 'disabled' : ''}>
+                            启动
+                        </button>
+                        <button class="control-btn stop" onclick="controlService('stop')" ${!isRunning ? 'disabled' : ''}>
+                            停止
+                        </button>
+                        <button class="control-btn restart" onclick="controlService('restart')">
+                            重启
+                        </button>
+                        <button class="control-btn disable" onclick="controlService('${isEnabled ? 'disable' : 'enable'}')">
+                            ${isEnabled ? '禁用' : '启用'}
+                        </button>
+                        <button class="control-btn logs" onclick="showFullLogs()">
+                            完整日志
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function selectService(serviceName) {
+            selectedService = serviceName;
+            renderServices();
+            await fetchServiceDetails(serviceName);
+        }
+
+        async function controlService(action) {
+            if (!selectedService) return;
+            
+            try {
+                const response = await fetch(`/api/services/${encodeURIComponent(selectedService)}/${action}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    const actionText = {
+                        start: '启动',
+                        stop: '停止',
+                        restart: '重启',
+                        disable: '禁用',
+                        enable: '启用'
+                    };
+                    showToast(`服务${actionText[action] || action}成功`, 'success');
+                    
+                    setTimeout(async () => {
+                        await fetchServices();
+                        if (selectedService) {
+                            await fetchServiceDetails(selectedService);
+                        }
+                    }, 500);
+                } else {
+                    showToast('操作失败: ' + (data.error || data.output), 'error');
+                }
+            } catch (error) {
+                showToast('网络错误: ' + error.message, 'error');
+            }
+        }
+
+        async function showFullLogs() {
+            if (!selectedService) return;
+            
+            try {
+                const response = await fetch(`/api/services/${encodeURIComponent(selectedService)}/full_logs`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    showLogModal(selectedService, data.logs);
+                } else {
+                    showToast('获取日志失败: ' + data.error, 'error');
+                }
+            } catch (error) {
+                showToast('网络错误: ' + error.message, 'error');
+            }
+        }
+
+        function showLogModal(serviceName, logs) {
+            const modal = document.createElement('div');
+            modal.className = 'modal-overlay';
+            modal.id = 'logModal';
+            modal.innerHTML = `
+                <div class="modal">
+                    <div class="modal-header">
+                        <h3>完整日志 - ${escapeHtml(serviceName)}</h3>
+                        <button class="modal-close" onclick="closeLogModal()">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <pre>${escapeHtml(logs || '无日志信息')}</pre>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    closeLogModal();
+                }
+            });
+        }
+
+        function closeLogModal() {
+            const modal = document.getElementById('logModal');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab').forEach(t => {
+                t.classList.toggle('active', t.dataset.tab === tab);
+            });
+            renderServices();
+        }
+
+        function refreshServices() {
+            fetchServices();
+        }
+
+        function showToast(message, type) {
+            const existingToast = document.querySelector('.toast');
+            if (existingToast) {
+                existingToast.remove();
+            }
+            
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.remove();
+            }, 3000);
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            renderServices();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeLogModal();
+            }
+        });
+
+        fetchServices();
+    </script>
+</body>
+</html>
