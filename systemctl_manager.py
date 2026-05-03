@@ -16,16 +16,18 @@ class SystemctlManager:
                 if not line:
                     continue
                 
-                if line.startswith('●') and ('not-found' in line or 'inactive' in line):
-                    continue
                 if line.startswith('Legend:'):
                     continue
-                if line.startswith('ACTIVE'):
+                if line.startswith('ACTIVE') and 'SUB' in line:
                     continue
-                if line.startswith('SUB'):
+                if line.startswith('SUB') and 'The' in line:
                     continue
-                if line.startswith('To') or line.startswith('units'):
+                if line.startswith('To') or line.startswith('units') or line.startswith('1'):
                     continue
+                
+                has_bullet = line.startswith('●')
+                if has_bullet:
+                    line = line[1:].strip()
                 
                 parts = line.split()
                 if len(parts) >= 4:
@@ -44,7 +46,8 @@ class SystemctlManager:
                         'load': load,
                         'active': active,
                         'sub': sub,
-                        'description': description
+                        'description': description,
+                        'has_issue': has_bullet
                     })
         
         return services
